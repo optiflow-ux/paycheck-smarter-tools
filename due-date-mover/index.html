@@ -145,6 +145,7 @@ input,select{font-size:16px;padding:11px 12px}
       <div><label for="gamt">Amount you need</label><input id="gamt" type="number" inputmode="decimal" min="1" placeholder="e.g. 2000"></div>
       <div><label for="gdate">By this date</label><input id="gdate" type="date"></div>
     </div>
+    <div id="gnextwrap" hidden><label for="gnext">Your next payday (date)</label><input id="gnext" type="date"></div>
     <div class="gnum" id="gnum">Add the amount and the date.</div>
     <div class="gtxt" id="gtxt">It counts the paychecks you really have before that date, from the pay in step 1, and gives you one number per paycheck. Tap a box each time you set it aside.</div>
     <div class="gbar" aria-hidden="true"><i id="gfill"></i></div>
@@ -223,13 +224,20 @@ input,select{font-size:16px;padding:11px 12px}
   let st={}; try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
   const money=n=>'$'+Math.ceil(n).toLocaleString('en-US');
+  const HINT=$('#gtxt').textContent;
   function count(){
     const d=$('#gdate').value; if(!d) return 0;
     const end=new Date(d+'T00:00:00'), now=new Date(); now.setHours(0,0,0,0);
     if(end<=now) return 0;
-    const f=$('#freq').value, days=Math.round((end-now)/864e5);
-    if(f==='weekly') return Math.max(1,Math.floor(days/7));
-    if(f==='fortnightly') return Math.max(1,Math.floor(days/14));
+    const f=$('#freq').value;
+    if(f==='weekly'||f==='fortnightly'){
+      const v=$('#gnext').value; if(!v) return -2;
+      const step=f==='weekly'?7:14, p=new Date(v+'T00:00:00');
+      // a past date rolls forward to the next real payday, unless boxes are already crossed
+      if(!(st.done||[]).length) while(p<now) p.setDate(p.getDate()+step);
+      let k=0; while(p<=end){ k++; p.setDate(p.getDate()+step); }
+      return k;
+    }
     const pd=parseInt($('#pay1').value,10); if(!pd) return -1;
     let n=0, y=now.getFullYear(), m=now.getMonth();
     for(let i=0;i<120;i++){
@@ -243,8 +251,11 @@ input,select{font-size:16px;padding:11px 12px}
   function draw(){
     const amt=parseFloat($('#gamt').value), name=$('#gname').value.trim()||'your goal';
     const n=count(), box=$('#gboxes');
-    st.name=$('#gname').value; st.amt=$('#gamt').value; st.date=$('#gdate').value;
+    st.name=$('#gname').value; st.amt=$('#gamt').value; st.date=$('#gdate').value; st.next=$('#gnext').value;
+    $('#gnextwrap').hidden=$('#freq').value==='monthly';
+    $('#gtxt').textContent=HINT;
     if(!amt||!$('#gdate').value){ $('#gnum').textContent='Add the amount and the date.'; box.innerHTML=''; $('#gfill').style.width='0'; save(); return; }
+    if(n===-2){ $('#gnum').textContent='Add your next payday date.'; $('#gtxt').textContent='The date your next paycheck lands, so every real payday gets a box.'; box.innerHTML=''; $('#gfill').style.width='0'; save(); return; }
     if(n===-1){ $('#gnum').textContent='Add your payday in step 1.'; $('#gtxt').textContent='Monthly pay needs the day of the month it lands, so the paychecks can be counted.'; box.innerHTML=''; save(); return; }
     if(n<1){ $('#gnum').textContent='That date is before your next paycheck.'; $('#gtxt').textContent='Pick a later date.'; box.innerHTML=''; save(); return; }
     const per=amt/n, done=(st.done||[]).filter(i=>i<n);
@@ -260,9 +271,9 @@ input,select{font-size:16px;padding:11px 12px}
     }
     save();
   }
-  ['#gname','#gamt','#gdate','#freq','#pay1'].forEach(id=>{const el=$(id); if(el){el.addEventListener('input',draw); el.addEventListener('change',draw);}});
-  if(st.name) $('#gname').value=st.name; if(st.amt) $('#gamt').value=st.amt; if(st.date) $('#gdate').value=st.date;
-  $('#greset').onclick=()=>{ st={}; save(); $('#gname').value=''; $('#gamt').value=''; $('#gdate').value=''; draw(); };
+  ['#gname','#gamt','#gdate','#gnext','#freq','#pay1'].forEach(id=>{const el=$(id); if(el){el.addEventListener('input',draw); el.addEventListener('change',draw);}});
+  if(st.name) $('#gname').value=st.name; if(st.amt) $('#gamt').value=st.amt; if(st.date) $('#gdate').value=st.date; if(st.next) $('#gnext').value=st.next;
+  $('#greset').onclick=()=>{ st={}; save(); $('#gname').value=''; $('#gamt').value=''; $('#gdate').value=''; $('#gnext').value=''; draw(); };
   $('#gprint').onclick=()=>window.print();
   draw();
 })();
